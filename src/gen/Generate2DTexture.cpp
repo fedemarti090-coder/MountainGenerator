@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <fstream>
 #include <cstdint>
+#include <stdexcept>
 
 // =========================================================================================
 // ======================== hash  fbm  Ridged Noise  Domain Warping ========================
@@ -52,9 +53,9 @@ float TextureGenerator::ridged_fbm(float x, float y, uint32_t seed, int octaves)
 
     for (int i = 0; i < octaves; ++i)
     {
-        float n = gradient_noise_2d(x * freq, y * freq, seed + i * 1013u);
-        float ridge = 1.0f - std::abs(n);
-        ridge = ridge * ridge * weight;
+        const float n = gradient_noise_2d_impl(x * freq, y * freq, seed + i * 1013u);
+        float ridge = std::clamp(1.0f - std::abs(n), 0.0f, 1.0f);
+        ridge = std::pow(ridge, 2.8f) * weight;
         weight = std::clamp(ridge * 1.8f, 0.0f, 1.0f);
 
         sum += ridge * amp;
@@ -63,7 +64,7 @@ float TextureGenerator::ridged_fbm(float x, float y, uint32_t seed, int octaves)
         amp *= 0.5f;
     }
 
-    return (norm > 0.0f) ? (sum / norm) : 0.0f;
+    return (norm > 0.0f) ? std::clamp(sum / norm, 0.0f, 1.0f) : 0.0f;
 }
 
 float TextureGenerator::smooth_step(float edge0, float edge1, float x)
@@ -91,7 +92,7 @@ float grad_dot_2d(uint32_t hash, float fx, float fy)
     return kGrads[idx][0] * fx + kGrads[idx][1] * fy;
 }
 
-float TextureGenerator::gradient_noise_2d(float x, float y, uint32_t seed) const
+float TextureGenerator::gradient_noise_2d_impl(float x, float y, uint32_t seed) const
 {
     const int xi = static_cast<int>(std::floor(x));
     const int yi = static_cast<int>(std::floor(y));
@@ -111,6 +112,11 @@ float TextureGenerator::gradient_noise_2d(float x, float y, uint32_t seed) const
     const float nx1 = lerp_f(n01, n11, u);
 
     return std::clamp(lerp_f(nx0, nx1, v) * 1.41421356f, -1.0f, 1.0f);
+}
+
+float TextureGenerator::gradient_noise_2d(float x, float y, uint32_t seed) const
+{
+    return gradient_noise_2d_impl(x, y, seed);
 }
 
 // =========================================================================================
@@ -303,31 +309,86 @@ void TextureGenerator::erode_thermal(HeightMap &hm, int iterations, float talus,
     }
 }
 
-void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float scale)
+float TextureGenerator::fbm_classic(float x, float y, uint32_t seed, int octaves)
 {
-    const float warp_amp = 0.35f;
+    float sum = 0.0f;
+    float amp = 0.5f;
+    float freq = 1.0f;
+    float norm = 0.0f;
+
+    for (int i = 0; i < octaves; ++i)
+    {
+        float n = gradient_noise_2d_impl(x * freq, y * freq, seed + i * 2029u);
+        float h01 = n * 0.5f + 0.5f;
+        sum += h01 * amp;
+        norm += amp;
+        freq *= 2.0f;
+        amp *= 0.5f;
+    }
+    return (norm > 0.0f) ? (sum / norm) : 0.0f;
+}
+
+float TextureGenerator::terrace_curve(float h, int steps, float strength)
+{
+    if (strength <= 0.0f || steps <= 1)
+    {
+        return h;
+    }
+
+    float scaled = h * static_cast<float>(steps);
+    float idx = std::floor(scaled);
+    float frac = scaled - idx;
+    float smooth_frac = smooth_step(0.15f, 0.85f, frac);
+    float terraced = (idx + smooth_frac) / static_cast<float>(steps);
+    return h + (terraced - h) * strength;
+}
+
+void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float scale,
+                                         float falloff_start, float falloff_end)
+{
+    if (!std::isfinite(falloff_start) || !std::isfinite(falloff_end) || falloff_end <= falloff_start)
+    {
+        throw std::invalid_argument("Mountain falloff end must be finite and greater than its start.");
+    }
+
+    MountainLayerParams params;
+    params.scale = scale;
+    params.falloff_start = falloff_start;
+    params.falloff_end = falloff_end;
 
     for (int y = 0; y < hm.height; ++y)
     {
         for (int x = 0; x < hm.width; ++x)
         {
-            float u = static_cast<float>(x) / hm.width;
-            float v = static_cast<float>(y) / hm.height;
+            float u = static_cast<float>(x) / static_cast<float>(hm.width);
+            float v = static_cast<float>(y) / static_cast<float>(hm.height);
 
-            float nx = u * scale;
-            float ny = v * scale;
+            float nx = u * params.scale;
+            float ny = v * params.scale;
 
-            float wx = value_noise_2d(nx * 0.7f, ny * 0.7f, seed + 4219u) * warp_amp;
-            float wy = value_noise_2d(nx * 0.7f, ny * 0.7f, seed + 8831u) * warp_amp;
+            float wx = gradient_noise_2d_impl(nx * 0.7f, ny * 0.7f, seed + 4219u) * params.warp_amp;
+            float wy = gradient_noise_2d_impl(nx * 0.7f, ny * 0.7f, seed + 8831u) * params.warp_amp;
 
-            float h = ridged_fbm(nx + wx, ny + wy, seed, 6);
+            float continent = fbm_classic(nx * 0.45f, ny * 0.45f, seed + 911u, 4);
+            float mountain_mask = smooth_step(0.28f, 0.78f, continent);
+            float mask_sharp = std::pow(std::clamp(mountain_mask, 0.0f, 1.0f), 1.6f);
+
+            float ridges = ridged_fbm(nx + wx, ny + wy, seed + 1337u, 6);
+            float peaks = std::pow(std::clamp(ridges, 0.0f, 1.0f), 1.35f);
+
+            float detail = fbm_classic(nx * 4.5f - wy, ny * 4.5f + wx, seed + 7919u, 2);
+
+            float base_h = continent * 0.22f + peaks * (0.15f + params.ridge_weight * mask_sharp);
+            float h = base_h + (detail - 0.5f) * params.detail_weight * (0.15f + 0.85f * mask_sharp);
 
             float dx = (u - 0.5f) * 2.0f;
             float dy = (v - 0.5f) * 2.0f;
             float dist = std::sqrt(dx * dx + dy * dy);
-            float mask = 1.0f - smooth_step(0.45f, 1.0f, dist);
+            float falloff = 1.0f - smooth_step(params.falloff_start, params.falloff_end, dist);
 
-            h = std::pow(h, 1.15f) * mask;
+            h = std::clamp(h * falloff, 0.0f, 1.0f);
+            h = terrace_curve(h, params.terrace_steps, params.terrace_strength);
+
             hm.at(x, y) = std::clamp(h, 0.0f, 1.0f);
         }
     }

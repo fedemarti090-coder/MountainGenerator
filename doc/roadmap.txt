@@ -7,7 +7,7 @@
 [X] Erosione idraulica a gocce
 [X] Erosione termica
 [X] Gradient / Simplex noise
-[ ] Composizione a strati
+[X] Composizione a strati
 [ ] Lettura visiva ( materiali e normali )
 
 [ ] colorazione in base a quota / pendenza

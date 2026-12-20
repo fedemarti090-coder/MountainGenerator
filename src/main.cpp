@@ -34,10 +34,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     }
 
     HeightMap hm(256, 256);
-    gen.generate_mountain(hm, seed, 3.0f);
+    gen.generate_mountain(hm, seed, 4.0f);
     gen.erode_droplets(hm, 20000, seed);
-    gen.erode_thermal(hm, 5, 0.008f, 0.25f);
-    gen.export_obj(hm, "../model/mountain_0.4.obj", 1.0f, 40.0f);
+    gen.erode_thermal(hm, 8, 0.012f, 0.2f);
+    gen.export_obj(hm, "../model/mountain_0.5.obj", 1.0f, 40.0f);
     return 0;
 
     // return app.Run(hInstance, nCmdShow);
