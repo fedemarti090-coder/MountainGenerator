@@ -1,5 +1,6 @@
 #include <vector>
 #include <iostream>
+#include <cstdint>
 
 struct Vec3
 {
@@ -19,9 +20,15 @@ struct HeightMap
 
 class TextureGenerator
 {
+private:
+    uint32_t hash2d(int x, int y, uint32_t seed);
+    float value_noise_2d(float x, float y, uint32_t seed);
+    float ridged_fbm(float x, float y, uint32_t seed, int octaves = 6);
+    float smooth_step(float edge0, float edge1, float x);
+
 public:
     float ridge_placeholder(float x, float y);
-    void generate_mountain(HeightMap &hm, float scale = 2.0f);
+    void generate_mountain(HeightMap &hm, uint32_t seed, float scale = 2.0f);
     Vec3 compute_normal(const HeightMap &hm, int x, int y, float height_scale);
     void export_obj(const HeightMap &hm, const char *path, float cell_size = 1.0f, float height_scale = 30.0f);
 };

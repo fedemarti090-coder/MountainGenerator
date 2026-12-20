@@ -9,7 +9,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 
     HeightMap hm(256, 256);
     textureGenerator.generate_mountain(hm, 2.0f);
-    textureGenerator.export_obj(hm, "../model/mountain.obj", 1.0f, 40.0f);
+    textureGenerator.export_obj(hm, "../model/mountain_0.1.obj", 1.0f, 40.0f);
     return 0;
 
     return app.Run(hInstance, nCmdShow);

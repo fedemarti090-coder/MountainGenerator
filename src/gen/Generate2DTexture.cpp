@@ -4,24 +4,95 @@
 #include <cmath>
 #include <algorithm>
 #include <fstream>
+#include <cstdint>
 
-// funzione momentanea procedurale
-float TextureGenerator::ridge_placeholder(float x, float y)
+uint32_t TextureGenerator::hash2d(int x, int y, uint32_t seed)
 {
-    float n = std::sin(x * 3.1f) * std::cos(y * 2.7f);
-    float ridge = 1.0f - std::abs(n);
-    return ridge * ridge;
+    uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 1442695041u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
 }
 
-void TextureGenerator::generate_mountain(HeightMap &hm, float scale)
+float TextureGenerator::value_noise_2d(float x, float y, uint32_t seed)
 {
+    int xi = static_cast<int>(std::floor(x));
+    int yi = static_cast<int>(std::floor(y));
+    float xf = x - xi;
+    float yf = y - yi;
+
+    float u = xf * xf * (3.0f - 2.0f * xf);
+    float v = yf * yf * (3.0f - 2.0f * yf);
+
+    auto rand01 = [&](int ix, int iy)
+    {
+        return (hash2d(ix, iy, seed) & 0x00FFFFFFu) / 16777215.0f * 2.0f - 1.0f;
+    };
+
+    float n00 = rand01(xi, yi);
+    float n10 = rand01(xi + 1, yi);
+    float n01 = rand01(xi, yi + 1);
+    float n11 = rand01(xi + 1, yi + 1);
+
+    float nx0 = n00 + u * (n10 - n00);
+    float nx1 = n01 + u * (n11 - n01);
+    return nx0 + v * (nx1 - nx0);
+}
+
+float TextureGenerator::ridged_fbm(float x, float y, uint32_t seed, int octaves)
+{
+    float sum = 0.0f;
+    float amp = 0.5f;
+    float freq = 1.0f;
+    float weight = 1.0f;
+    float norm = 0.0f;
+
+    for (int i = 0; i < octaves; ++i)
+    {
+        float n = value_noise_2d(x * freq, y * freq, seed + i * 1013u);
+        float ridge = 1.0f - std::abs(n);
+        ridge = ridge * ridge * weight;
+        weight = std::clamp(ridge * 1.8f, 0.0f, 1.0f);
+
+        sum += ridge * amp;
+        norm += amp;
+        freq *= 2.05f;
+        amp *= 0.5f;
+    }
+
+    return (norm > 0.0f) ? (sum / norm) : 0.0f;
+}
+
+float TextureGenerator::smooth_step(float edge0, float edge1, float x)
+{
+    float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float scale)
+{
+    const float warp_amp = 0.35f;
+
     for (int y = 0; y < hm.height; ++y)
     {
         for (int x = 0; x < hm.width; ++x)
         {
-            float nx = (static_cast<float>(x) / hm.width) * scale;
-            float ny = (static_cast<float>(y) / hm.height) * scale;
-            float h = ridge_placeholder(nx, ny);
+            float u = static_cast<float>(x) / hm.width;
+            float v = static_cast<float>(y) / hm.height;
+
+            float nx = u * scale;
+            float ny = v * scale;
+
+            float wx = value_noise_2d(nx * 0.7f, ny * 0.7f, seed + 4219u) * warp_amp;
+            float wy = value_noise_2d(nx * 0.7f, ny * 0.7f, seed + 8831u) * warp_amp;
+
+            float h = ridged_fbm(nx + wx, ny + wy, seed, 6);
+
+            float dx = (u - 0.5f) * 2.0f;
+            float dy = (v - 0.5f) * 2.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float mask = 1.0f - smooth_step(0.45f, 1.0f, dist);
+
+            h = std::pow(h, 1.15f) * mask;
             hm.at(x, y) = std::clamp(h, 0.0f, 1.0f);
         }
     }
