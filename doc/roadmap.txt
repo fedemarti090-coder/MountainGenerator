@@ -5,7 +5,7 @@
 [X] Domain Warping
 [X] Shaping / Maschera finale (falloff radiale)
 [X] Erosione idraulica a gocce
-[ ] Erosione termica
+[X] Erosione termica
 [ ] Gradient / Simplex noise
 [ ] Composizione a strati
 [ ] Lettura visiva ( materiali e normali )

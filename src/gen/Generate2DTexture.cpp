@@ -192,6 +192,76 @@ void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t se
     }
 }
 
+void TextureGenerator::erode_thermal(HeightMap &hm, int iterations, float talus, float rate)
+{
+    if (hm.width < 3 || hm.height < 3 || iterations <= 0)
+    {
+        return;
+    }
+
+    static constexpr int kDx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+    static constexpr int kDy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+    static constexpr float kDist[8] = {
+        1.41421356f, 1.0f, 1.41421356f,
+        1.0f, 1.0f,
+        1.41421356f, 1.0f, 1.41421356f};
+
+    std::vector<float> delta(hm.data.size(), 0.0f);
+
+    for (int it = 0; it < iterations; ++it)
+    {
+        std::fill(delta.begin(), delta.end(), 0.0f);
+
+        for (int y = 1; y < hm.height - 1; ++y)
+        {
+            for (int x = 1; x < hm.width - 1; ++x)
+            {
+                float h = hm.at(x, y);
+                float max_diff = 0.0f;
+                float total_diff = 0.0f;
+                float diffs[8]{};
+
+                for (int i = 0; i < 8; ++i)
+                {
+                    float nh = hm.at(x + kDx[i], y + kDy[i]);
+                    float scaled_talus = talus * kDist[i];
+                    float diff = (h - nh) - scaled_talus;
+                    if (diff > 0.0f)
+                    {
+                        diffs[i] = diff;
+                        total_diff += diff;
+                        if (diff > max_diff)
+                        {
+                            max_diff = diff;
+                        }
+                    }
+                }
+
+                if (total_diff > 0.0f && max_diff > 0.0f)
+                {
+                    int idx = y * hm.width + x;
+                    float moved = max_diff * rate * 0.5f;
+                    delta[idx] -= moved;
+
+                    for (int i = 0; i < 8; ++i)
+                    {
+                        if (diffs[i] > 0.0f)
+                        {
+                            int nidx = (y + kDy[i]) * hm.width + (x + kDx[i]);
+                            delta[nidx] += moved * (diffs[i] / total_diff);
+                        }
+                    }
+                }
+            }
+        }
+
+        for (size_t i = 0; i < hm.data.size(); ++i)
+        {
+            hm.data[i] = std::max(0.0f, hm.data[i] + delta[i]);
+        }
+    }
+}
+
 void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float scale)
 {
     const float warp_amp = 0.35f;
