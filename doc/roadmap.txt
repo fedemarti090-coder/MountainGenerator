@@ -11,3 +11,12 @@
 [ ] Lettura visiva ( materiali e normali )
 
 [ ] colorazione in base a quota / pendenza
+
+[X] Dorsali alpine principali e creste secondarie multi-scala
+[X] Profili di cresta e vette accentuati con shaping esponenziale
+[X] Domain warping deterministico per rompere la regolarita delle creste
+[X] Falloff radiale configurabile per conservare le vette principali
+[X] Bilanciamento conservativo dell'erosione termica
+[X] Deposito del sedimento residuo al termine del percorso delle gocce
+[ ] Reti di drenaggio piu coerenti e bacini idrografici
+[ ] Validazione visiva su piu seed e risoluzioni

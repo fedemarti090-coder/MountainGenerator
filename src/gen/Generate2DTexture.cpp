@@ -125,6 +125,11 @@ float TextureGenerator::gradient_noise_2d(float x, float y, uint32_t seed) const
 
 void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t seed)
 {
+    if (hm.width < 3 || hm.height < 3 || iterations <= 0)
+    {
+        return;
+    }
+
     const int max_steps = 48;
     const float inertia = 0.05f;
     const float min_slope = 0.01f;
@@ -139,6 +144,17 @@ void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t se
     {
         rng = rng * 1664525u + 1013904223u;
         return static_cast<float>(rng & 0x00FFFFFFu) / 16777215.0f;
+    };
+    auto deposit_sediment = [&](float x, float y, float amount)
+    {
+        int ix = static_cast<int>(x);
+        int iy = static_cast<int>(y);
+        float fx = x - ix;
+        float fy = y - iy;
+        hm.at(ix, iy) += amount * (1.0f - fx) * (1.0f - fy);
+        hm.at(ix + 1, iy) += amount * fx * (1.0f - fy);
+        hm.at(ix, iy + 1) += amount * (1.0f - fx) * fy;
+        hm.at(ix + 1, iy + 1) += amount * fx * fy;
     };
 
     for (int it = 0; it < iterations; ++it)
@@ -203,10 +219,7 @@ void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t se
             {
                 float to_deposit = (delta_h > 0.0f) ? std::min(delta_h, d.sediment) : (d.sediment - cap) * deposit_speed;
                 d.sediment -= to_deposit;
-                hm.at(ix, iy) += to_deposit * (1.0f - fx) * (1.0f - fy);
-                hm.at(ix + 1, iy) += to_deposit * fx * (1.0f - fy);
-                hm.at(ix, iy + 1) += to_deposit * (1.0f - fx) * fy;
-                hm.at(ix + 1, iy + 1) += to_deposit * fx * fy;
+                deposit_sediment(d.x, d.y, to_deposit);
             }
             else
             {
@@ -235,6 +248,11 @@ void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t se
             d.water *= (1.0f - evaporate_speed);
             d.x = new_x;
             d.y = new_y;
+        }
+
+        if (d.sediment > 0.0f)
+        {
+            deposit_sediment(d.x, d.y, d.sediment);
         }
     }
 }
@@ -373,8 +391,10 @@ void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float sca
             float mountain_mask = smooth_step(0.28f, 0.78f, continent);
             float mask_sharp = std::pow(std::clamp(mountain_mask, 0.0f, 1.0f), 1.6f);
 
-            float ridges = ridged_fbm(nx + wx, ny + wy, seed + 1337u, 6);
-            float peaks = std::pow(std::clamp(ridges, 0.0f, 1.0f), 1.35f);
+            float main_ridges = ridged_fbm((nx + wx) * 0.72f, (ny + wy) * 0.72f, seed + 1337u, 4);
+            float fine_ridges = ridged_fbm(nx + wx, ny + wy, seed + 9173u, 5);
+            float ridge_field = std::clamp(main_ridges * 0.68f + fine_ridges * 0.32f, 0.0f, 1.0f);
+            float peaks = std::pow(ridge_field, 1.35f);
 
             float detail = fbm_classic(nx * 4.5f - wy, ny * 4.5f + wx, seed + 7919u, 2);
 
