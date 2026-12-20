@@ -18,6 +18,15 @@ struct HeightMap
     float at(int x, int y) const { return data[y * width + x]; }
 };
 
+struct Droplet
+{
+    float x, y;
+    float dir_x = 0.0f, dir_y = 0.0f;
+    float speed = 1.0f;
+    float water = 1.0f;
+    float sediment = 0.0f;
+};
+
 class TextureGenerator
 {
 private:
@@ -27,7 +36,7 @@ private:
     float smooth_step(float edge0, float edge1, float x);
 
 public:
-    float ridge_placeholder(float x, float y);
+    void erode_droplets(HeightMap &hm, int iterations = 40000, uint32_t seed = 1337u);
     void generate_mountain(HeightMap &hm, uint32_t seed, float scale = 2.0f);
     Vec3 compute_normal(const HeightMap &hm, int x, int y, float height_scale);
     void export_obj(const HeightMap &hm, const char *path, float cell_size = 1.0f, float height_scale = 30.0f);

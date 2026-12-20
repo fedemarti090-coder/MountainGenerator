@@ -6,6 +6,10 @@
 #include <fstream>
 #include <cstdint>
 
+// =========================================================================================
+// ======================== hash  fbm  Ridged Noise  Domain Warping ========================
+// =========================================================================================
+
 uint32_t TextureGenerator::hash2d(int x, int y, uint32_t seed)
 {
     uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 1442695041u;
@@ -66,6 +70,126 @@ float TextureGenerator::smooth_step(float edge0, float edge1, float x)
 {
     float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+// =========================================================================================
+// =========================================================================================
+// =========================================================================================
+
+void TextureGenerator::erode_droplets(HeightMap &hm, int iterations, uint32_t seed)
+{
+    const int max_steps = 48;
+    const float inertia = 0.05f;
+    const float min_slope = 0.01f;
+    const float capacity = 4.0f;
+    const float erode_speed = 0.25f;
+    const float deposit_speed = 0.25f;
+    const float evaporate_speed = 0.02f;
+    const float gravity = 4.0f;
+
+    uint32_t rng = seed;
+    auto next_rand = [&]()
+    {
+        rng = rng * 1664525u + 1013904223u;
+        return static_cast<float>(rng & 0x00FFFFFFu) / 16777215.0f;
+    };
+
+    for (int it = 0; it < iterations; ++it)
+    {
+        Droplet d;
+        d.x = next_rand() * (hm.width - 2);
+        d.y = next_rand() * (hm.height - 2);
+
+        for (int step = 0; step < max_steps; ++step)
+        {
+            int ix = static_cast<int>(d.x);
+            int iy = static_cast<int>(d.y);
+            if (ix <= 0 || iy <= 0 || ix >= hm.width - 2 || iy >= hm.height - 2)
+                break;
+
+            float fx = d.x - ix;
+            float fy = d.y - iy;
+
+            float h00 = hm.at(ix, iy);
+            float h10 = hm.at(ix + 1, iy);
+            float h01 = hm.at(ix, iy + 1);
+            float h11 = hm.at(ix + 1, iy + 1);
+
+            float grad_x = (h10 - h00) * (1.0f - fy) + (h11 - h01) * fy;
+            float grad_y = (h01 - h00) * (1.0f - fx) + (h11 - h10) * fx;
+
+            d.dir_x = d.dir_x * inertia - grad_x * (1.0f - inertia);
+            d.dir_y = d.dir_y * inertia - grad_y * (1.0f - inertia);
+            float len = std::hypot(d.dir_x, d.dir_y);
+            if (len < 1e-5f)
+            {
+                float ang = next_rand() * 6.2831853f;
+                d.dir_x = std::cos(ang);
+                d.dir_y = std::sin(ang);
+            }
+            else
+            {
+                d.dir_x /= len;
+                d.dir_y /= len;
+            }
+
+            float new_x = d.x + d.dir_x;
+            float new_y = d.y + d.dir_y;
+            int nix = static_cast<int>(new_x);
+            int niy = static_cast<int>(new_y);
+            if (nix <= 0 || niy <= 0 || nix >= hm.width - 2 || niy >= hm.height - 2)
+                break;
+
+            float h_old = h00 * (1 - fx) * (1 - fy) + h10 * fx * (1 - fy) + h01 * (1 - fx) * fy + h11 * fx * fy;
+            float nfx = new_x - nix;
+            float nfy = new_y - niy;
+            float nh00 = hm.at(nix, niy);
+            float nh10 = hm.at(nix + 1, niy);
+            float nh01 = hm.at(nix, niy + 1);
+            float nh11 = hm.at(nix + 1, niy + 1);
+            float h_new = nh00 * (1 - nfx) * (1 - nfy) + nh10 * nfx * (1 - nfy) + nh01 * (1 - nfx) * nfy + nh11 * nfx * nfy;
+            float delta_h = h_new - h_old;
+
+            float cap = std::max(-delta_h, min_slope) * d.speed * d.water * capacity;
+
+            if (d.sediment > cap || delta_h > 0.0f)
+            {
+                float to_deposit = (delta_h > 0.0f) ? std::min(delta_h, d.sediment) : (d.sediment - cap) * deposit_speed;
+                d.sediment -= to_deposit;
+                hm.at(ix, iy) += to_deposit * (1.0f - fx) * (1.0f - fy);
+                hm.at(ix + 1, iy) += to_deposit * fx * (1.0f - fy);
+                hm.at(ix, iy + 1) += to_deposit * (1.0f - fx) * fy;
+                hm.at(ix + 1, iy + 1) += to_deposit * fx * fy;
+            }
+            else
+            {
+                float to_erode = std::min((cap - d.sediment) * erode_speed, -delta_h * 0.5f);
+                float weights[] = {
+                    (1.0f - fx) * (1.0f - fy),
+                    fx * (1.0f - fy),
+                    (1.0f - fx) * fy,
+                    fx * fy};
+                float *heights[] = {
+                    &hm.at(ix, iy),
+                    &hm.at(ix + 1, iy),
+                    &hm.at(ix, iy + 1),
+                    &hm.at(ix + 1, iy + 1)};
+                float eroded = 0.0f;
+                for (int i = 0; i < 4; ++i)
+                {
+                    float removed = std::min(*heights[i], to_erode * weights[i]);
+                    *heights[i] -= removed;
+                    eroded += removed;
+                }
+                d.sediment += eroded;
+            }
+
+            d.speed = std::sqrt(std::max(0.0f, d.speed * d.speed + (-delta_h) * gravity));
+            d.water *= (1.0f - evaporate_speed);
+            d.x = new_x;
+            d.y = new_y;
+        }
+    }
 }
 
 void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float scale)

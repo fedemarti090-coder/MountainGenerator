@@ -4,5 +4,10 @@
 [X] Ridged Noise
 [X] Domain Warping
 [X] Shaping / Maschera finale (falloff radiale)
+[X] Erosione idraulica a gocce
+[ ] Erosione termica
+[ ] Gradient / Simplex noise
+[ ] Composizione a strati
+[ ] Lettura visiva ( materiali e normali )
 
 [ ] colorazione in base a quota / pendenza
