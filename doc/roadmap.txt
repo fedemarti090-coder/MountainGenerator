@@ -6,7 +6,7 @@
 [X] Shaping / Maschera finale (falloff radiale)
 [X] Erosione idraulica a gocce
 [X] Erosione termica
-[ ] Gradient / Simplex noise
+[X] Gradient / Simplex noise
 [ ] Composizione a strati
 [ ] Lettura visiva ( materiali e normali )
 

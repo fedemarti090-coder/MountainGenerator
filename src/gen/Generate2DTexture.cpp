@@ -10,7 +10,7 @@
 // ======================== hash  fbm  Ridged Noise  Domain Warping ========================
 // =========================================================================================
 
-uint32_t TextureGenerator::hash2d(int x, int y, uint32_t seed)
+uint32_t TextureGenerator::hash2d(int x, int y, uint32_t seed) const
 {
     uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 1442695041u;
     h = (h ^ (h >> 13)) * 1274126177u;
@@ -52,7 +52,7 @@ float TextureGenerator::ridged_fbm(float x, float y, uint32_t seed, int octaves)
 
     for (int i = 0; i < octaves; ++i)
     {
-        float n = value_noise_2d(x * freq, y * freq, seed + i * 1013u);
+        float n = gradient_noise_2d(x * freq, y * freq, seed + i * 1013u);
         float ridge = 1.0f - std::abs(n);
         ridge = ridge * ridge * weight;
         weight = std::clamp(ridge * 1.8f, 0.0f, 1.0f);
@@ -70,6 +70,47 @@ float TextureGenerator::smooth_step(float edge0, float edge1, float x)
 {
     float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+float fade_quintic(float t)
+{
+    return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+}
+
+float lerp_f(float a, float b, float t)
+{
+    return a + t * (b - a);
+}
+
+float grad_dot_2d(uint32_t hash, float fx, float fy)
+{
+    static constexpr float kGrads[8][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}, {0.70710678f, 0.70710678f}, {-0.70710678f, 0.70710678f}, {0.70710678f, -0.70710678f}, {-0.70710678f, -0.70710678f}};
+
+    const uint32_t idx = hash & 7u;
+    return kGrads[idx][0] * fx + kGrads[idx][1] * fy;
+}
+
+float TextureGenerator::gradient_noise_2d(float x, float y, uint32_t seed) const
+{
+    const int xi = static_cast<int>(std::floor(x));
+    const int yi = static_cast<int>(std::floor(y));
+
+    const float xf = x - static_cast<float>(xi);
+    const float yf = y - static_cast<float>(yi);
+
+    const float u = fade_quintic(xf);
+    const float v = fade_quintic(yf);
+
+    const float n00 = grad_dot_2d(hash2d(xi, yi, seed), xf, yf);
+    const float n10 = grad_dot_2d(hash2d(xi + 1, yi, seed), xf - 1.0f, yf);
+    const float n01 = grad_dot_2d(hash2d(xi, yi + 1, seed), xf, yf - 1.0f);
+    const float n11 = grad_dot_2d(hash2d(xi + 1, yi + 1, seed), xf - 1.0f, yf - 1.0f);
+
+    const float nx0 = lerp_f(n00, n10, u);
+    const float nx1 = lerp_f(n01, n11, u);
+
+    return std::clamp(lerp_f(nx0, nx1, v) * 1.41421356f, -1.0f, 1.0f);
 }
 
 // =========================================================================================

@@ -30,7 +30,7 @@ struct Droplet
 class TextureGenerator
 {
 private:
-    uint32_t hash2d(int x, int y, uint32_t seed);
+    uint32_t hash2d(int x, int y, uint32_t seed) const;
     float value_noise_2d(float x, float y, uint32_t seed);
     float ridged_fbm(float x, float y, uint32_t seed, int octaves = 6);
     float smooth_step(float edge0, float edge1, float x);
@@ -39,6 +39,7 @@ public:
     void erode_droplets(HeightMap &hm, int iterations = 40000, uint32_t seed = 1337u);
     void erode_thermal(HeightMap &hm, int iterations = 5, float talus = 0.008f, float rate = 0.25f);
 
+    float gradient_noise_2d(float x, float y, uint32_t seed) const;
     void generate_mountain(HeightMap &hm, uint32_t seed, float scale = 2.0f);
     Vec3 compute_normal(const HeightMap &hm, int x, int y, float height_scale);
     void export_obj(const HeightMap &hm, const char *path, float cell_size = 1.0f, float height_scale = 30.0f);
