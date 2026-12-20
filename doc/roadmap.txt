@@ -1,0 +1,8 @@
+[X] generazione texture 2D non procedurale (sin cos)
+[ ] hash / noise 2D con seed
+[ ] fBm (Fractional Brownian Motion)
+[ ] Ridged Noise
+[ ] Domain Warping
+[ ] Shaping / Maschera finale (falloff radiale)
+
+[ ] colorazione in base a quota / pendenza

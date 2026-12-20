@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.20)
+project(MountainGenerator LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_executable(MountainGenerator
+    src/main.cpp
+    src/gen/Generate2DTexture.cpp
+    src/render/VulkanRender.cpp
+    src/render/VulkanRender.hpp
+)
+
+target_include_directories(MountainGenerator PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+set(Vulkan_ROOT "$ENV{VULKAN_SDK}")
+find_package(Vulkan REQUIRED)
+
+target_link_libraries(MountainGenerator PRIVATE
+    Vulkan::Vulkan
+    user32
+    gdi32
+)
+
+if(MSVC)
+    target_link_options(MountainGenerator PRIVATE "/SUBSYSTEM:WINDOWS")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    if(MINGW)
+        target_link_options(MountainGenerator PRIVATE "-municode" "-mwindows")
+    endif()
+endif()
