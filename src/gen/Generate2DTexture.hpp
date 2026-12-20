@@ -31,7 +31,7 @@ struct MountainLayerParams
 {
     float scale = 4.0f;
     float warp_amp = 0.35f;
-    float ridge_weight = 0.75f;
+    float ridge_weight = 0.42f;
     float detail_weight = 0.12f;
     float falloff_start = 0.58f;
     float falloff_end = 1.25f;

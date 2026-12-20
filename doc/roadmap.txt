@@ -12,7 +12,7 @@
 
 [ ] colorazione in base a quota / pendenza
 
-[X] Dorsali alpine principali e creste secondarie multi-scala
+[X] Massiccio alpino isolato con vetta principale e cime secondarie a quote diverse
 [X] Profili di cresta e vette accentuati con shaping esponenziale
 [X] Domain warping deterministico per rompere la regolarita delle creste
 [X] Falloff radiale configurabile per conservare le vette principali

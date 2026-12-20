@@ -374,6 +374,46 @@ void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float sca
     params.falloff_start = falloff_start;
     params.falloff_end = falloff_end;
 
+    struct Summit
+    {
+        float x;
+        float y;
+        float radius_x;
+        float radius_y;
+        float height;
+        float sharpness;
+    };
+
+    auto random01 = [&](uint32_t x, uint32_t y, uint32_t salt)
+    {
+        return static_cast<float>(hash2d(static_cast<int>(x), static_cast<int>(y), seed + salt) & 0x00FFFFFFu) /
+               16777215.0f;
+    };
+
+    const float center_x = 0.5f + (random01(0u, 0u, 0xA341316Cu) - 0.5f) * 0.08f;
+    const float center_y = 0.5f + (random01(0u, 0u, 0xC8013EA4u) - 0.5f) * 0.08f;
+    std::vector<Summit> summits;
+    summits.reserve(5);
+    summits.push_back({center_x, center_y, 0.34f, 0.29f, 0.98f, 1.2f});
+
+    for (uint32_t i = 1; i <= 4; ++i)
+    {
+        const float angle = random01(i, 0u, 0xAD90777Du) * 6.2831853f;
+        const float distance = 0.12f + random01(i, 1u, 0x7E95761Eu) * 0.15f;
+        const float radius_x = 0.16f + random01(i, 2u, 0x9E3779B9u) * 0.10f;
+        const float radius_y = radius_x * (0.72f + random01(i, 3u, 0x85EBCA6Bu) * 0.48f);
+        const float height = 0.52f + random01(i, 4u, 0xC2B2AE35u) * 0.36f;
+        const float sharpness = 0.95f + random01(i, 5u, 0x27D4EB2Fu) * 0.5f;
+
+        summits.push_back({
+            center_x + std::cos(angle) * distance,
+            center_y + std::sin(angle) * distance * 0.8f,
+            radius_x,
+            radius_y,
+            height,
+            sharpness});
+    }
+
     for (int y = 0; y < hm.height; ++y)
     {
         for (int x = 0; x < hm.width; ++x)
@@ -391,14 +431,26 @@ void TextureGenerator::generate_mountain(HeightMap &hm, uint32_t seed, float sca
             float mountain_mask = smooth_step(0.28f, 0.78f, continent);
             float mask_sharp = std::pow(std::clamp(mountain_mask, 0.0f, 1.0f), 1.6f);
 
-            float main_ridges = ridged_fbm((nx + wx) * 0.72f, (ny + wy) * 0.72f, seed + 1337u, 4);
-            float fine_ridges = ridged_fbm(nx + wx, ny + wy, seed + 9173u, 5);
-            float ridge_field = std::clamp(main_ridges * 0.68f + fine_ridges * 0.32f, 0.0f, 1.0f);
-            float peaks = std::pow(ridge_field, 1.35f);
+            const float warped_u = u + wx * 0.12f;
+            const float warped_v = v + wy * 0.12f;
+            float summit_field = 0.0f;
+            for (const Summit &summit : summits)
+            {
+                const float dx = (warped_u - summit.x) / summit.radius_x;
+                const float dy = (warped_v - summit.y) / summit.radius_y;
+                const float distance = std::sqrt(dx * dx + dy * dy);
+                const float shape = std::pow(std::clamp(1.0f - distance, 0.0f, 1.0f), summit.sharpness);
+                summit_field = std::max(summit_field, summit.height * shape);
+            }
 
-            float detail = fbm_classic(nx * 4.5f - wy, ny * 4.5f + wx, seed + 7919u, 2);
+            const float ridge_noise = ridged_fbm(nx + wx, ny + wy, seed + 1337u, 5);
+            const float sharp_ridges = std::pow(std::clamp(ridge_noise, 0.0f, 1.0f), 1.35f);
 
-            float base_h = continent * 0.22f + peaks * (0.15f + params.ridge_weight * mask_sharp);
+            const float detail = fbm_classic(nx * 4.5f - wy, ny * 4.5f + wx, seed + 7919u, 2);
+
+            const float ridge_relief = summit_field *
+                                       (1.0f - params.ridge_weight + params.ridge_weight * sharp_ridges);
+            const float base_h = continent * 0.12f + ridge_relief * (0.82f + 0.18f * mask_sharp);
             float h = base_h + (detail - 0.5f) * params.detail_weight * (0.15f + 0.85f * mask_sharp);
 
             float dx = (u - 0.5f) * 2.0f;
