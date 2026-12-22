@@ -8,8 +8,6 @@ Generatore procedurale di terreni montuosi in C++. La pipeline costruisce una he
 
 ![Anteprima di un output OBJ intermedio del progetto](doc/img/img-4.png)
 
-L'immagine mostra una versione intermedia del terreno (`mountain_0.3.obj`), non necessariamente l'output dell'ultima configurazione.
-
 ## Funzionalità
 
 - Rumore gradient, fBm e ridged fBm con seed.
